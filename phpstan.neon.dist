@@ -5,6 +5,9 @@ parameters:
         - tests
     excludePaths:
         - tests/Application/var (?)
+        # Symfony 8 writes this while booting the test kernel in debug mode; it references
+        # config classes that only exist in the container cache.
+        - tests/Application/config/reference.php (?)
     treatPhpDocTypesAsCertain: false
 
     # The extensions come from phpstan/extension-installer. phpstan-symfony is deliberately left
