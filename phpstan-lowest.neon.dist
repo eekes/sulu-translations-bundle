@@ -1,0 +1,38 @@
+# Static analysis against the lowest dependency versions composer.json allows (the CI "lowest"
+# job). The code is the same; some signatures in those versions are typed differently from the
+# newest ones, and at runtime the suite is green on both. Each ignore is pinned to one file, so
+# a new error of the same kind elsewhere still fails the job.
+includes:
+    - phpstan.neon.dist
+
+parameters:
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors:
+        # DBAL 3 hydrates BIGINT as a string; DBAL 4 as an int. Doctrine writes the property
+        # through reflection, which coerces the numeric string to int.
+        -
+            identifier: doctrine.columnType
+            path: src/Domain/Model/CatalogueState.php
+        # Symfony 6.4 declares WarmableInterface::warmUp()'s $buildDir only in a comment.
+        -
+            identifier: arguments.count
+            path: src/Infrastructure/Symfony/Translation/DatabaseTranslator.php
+        # Symfony 6.4 types DefinitionConfigurator::rootNode() as the NodeDefinition base class.
+        -
+            identifier: method.notFound
+            path: src/SuluTranslationsBundle.php
+        # Symfony 6.4 types KernelTestCase::$kernel as non-nullable.
+        -
+            identifier: nullCoalesce.property
+            path: tests/Functional/TranslationsTestCase.php
+        # ORM 2 has no SortDirection enum and types the order direction as a string. SortOrder
+        # passes the enum only to an ORM that declares it (3.8 and later), the string otherwise.
+        -
+            identifier: class.notFound
+            message: '#\bSortDirection\b#'
+            path: src/Infrastructure/Doctrine/SortOrder.php
+        -
+            identifier: argument.type
+            message: '#^Parameter \#2 \$order of method Doctrine\\ORM\\QueryBuilder::(orderBy|addOrderBy)\(\) expects string\|null, SortDirection\|string given\.$#'
+            paths:
+                - src/Infrastructure/Doctrine/Repository/*

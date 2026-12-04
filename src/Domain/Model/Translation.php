@@ -74,10 +74,13 @@ class Translation implements AuditableInterface
     private ?\DateTimeImmutable $migratedAt = null;
 
     /**
+     * Unordered: an `#[ORM\OrderBy]` direction is a string up to ORM 3.7 and a deprecated one
+     * from 3.8, and an attribute cannot depend on the installed version. The history is read
+     * newest first through `TranslationVersionRepositoryInterface::findByTranslation()`.
+     *
      * @var Collection<int, TranslationVersion>
      */
     #[ORM\OneToMany(targetEntity: TranslationVersion::class, mappedBy: 'translation', cascade: ['persist', 'remove'], orphanRemoval: true)]
-    #[ORM\OrderBy(['createdAt' => 'DESC', 'id' => 'DESC'])]
     private Collection $versions;
 
     public function __construct(TranslationKey $key, string $locale, ?string $value = null)
@@ -146,6 +149,9 @@ class Translation implements AuditableInterface
     }
 
     /**
+     * In no particular order; `TranslationVersionRepositoryInterface::findByTranslation()`
+     * returns them newest first.
+     *
      * @return Collection<int, TranslationVersion>
      */
     public function getVersions(): Collection

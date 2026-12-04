@@ -47,19 +47,23 @@ class ResilienceTest extends TranslationsTestCase
      * gone. That is a real limitation in worker runtimes, it is written down in `ROADMAP.md`,
      * and pretending otherwise here would hide it.
      *
-     * `setFallbackLocales()` is the public method that empties `Translator::$catalogues`.
+     * `setFallbackLocales()` is the public method that empties `Translator::$catalogues`. From
+     * Symfony 8.2 on it returns early when the list does not change, so it is called twice with
+     * two different lists: whatever the list was before, at least one of the calls empties it.
      */
     private function startFreshProcess(): void
     {
         $translator = $this->translator();
 
         if ($translator instanceof \Symfony\Component\Translation\Translator) {
+            $translator->setFallbackLocales([]);
             $translator->setFallbackLocales(['en']);
 
             return;
         }
 
         // Our decorator forwards unknown calls to the one underneath.
+        $translator->setFallbackLocales([]); // @phpstan-ignore method.notFound
         $translator->setFallbackLocales(['en']); // @phpstan-ignore method.notFound
     }
 

@@ -7,7 +7,7 @@ on:
 
 jobs:
     test:
-        name: 'PHP ${{ matrix.php-version }} (${{ matrix.dependency-versions }})'
+        name: 'PHP ${{ matrix.php-version }}, Symfony ${{ matrix.symfony }} (${{ matrix.dependency-versions }})'
         runs-on: ubuntu-latest
 
         services:
@@ -27,13 +27,36 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                # The supported range, not what happens to be installed locally: an 8.3-only
-                # syntax feature would otherwise reach a consumer on 8.2 unnoticed.
-                php-version: ['8.2', '8.3', '8.4']
-                dependency-versions: ['highest']
+                # Both ends of every range in composer.json, not what happens to be installed
+                # locally: an 8.3-only syntax feature or a Symfony 8-only signature would
+                # otherwise reach a consumer unnoticed.
                 include:
+                    # Lowest: the oldest PHP with the oldest version of every dependency
+                    # composer.json allows (Symfony 6.4, doctrine-bundle 2.x, ORM 2, DBAL 3).
                     - php-version: '8.2'
                       dependency-versions: 'lowest'
+                      symfony: '6.4'
+                      phpstan-config: 'phpstan-lowest.neon.dist'
+                    # Symfony 7.4, pinned, with the newest of everything else.
+                    - php-version: '8.2'
+                      dependency-versions: 'highest'
+                      symfony: '7.4.*'
+                    - php-version: '8.3'
+                      dependency-versions: 'highest'
+                      symfony: '7.4.*'
+                    - php-version: '8.4'
+                      dependency-versions: 'highest'
+                      symfony: '7.4.*'
+                    # Symfony 8, which needs PHP 8.4 or later.
+                    - php-version: '8.4'
+                      dependency-versions: 'highest'
+                      symfony: '8.*'
+                    - php-version: '8.5'
+                      dependency-versions: 'highest'
+                      symfony: '8.*'
+
+        env:
+            DATABASE_URL: 'mysql://root:ChangeMe@127.0.0.1:3306/sulu_translations?serverVersion=8.0'
 
         steps:
             - uses: actions/checkout@v4
@@ -45,16 +68,30 @@ jobs:
                   coverage: none
                   tools: composer:v2
 
+            # Flex restricts every symfony/* component to SYMFONY_REQUIRE while resolving, so a
+            # job pins one Symfony line without listing the components.
+            - name: Pin Symfony ${{ matrix.symfony }}
+              if: matrix.dependency-versions == 'highest'
+              run: |
+                  composer global config --no-plugins allow-plugins.symfony/flex true
+                  composer global require --no-progress --no-scripts --no-plugins symfony/flex
+                  echo "SYMFONY_REQUIRE=${{ matrix.symfony }}" >> "$GITHUB_ENV"
+
             - uses: ramsey/composer-install@v3
               with:
                   dependency-versions: '${{ matrix.dependency-versions }}'
 
-            - run: vendor/bin/phpunit
-              env:
-                  DATABASE_URL: 'mysql://root:ChangeMe@127.0.0.1:3306/sulu_translations?serverVersion=8.0'
+            - name: Installed versions
+              run: composer show | grep -E '^(symfony/(http-kernel|translation)|doctrine/(orm|dbal|doctrine-bundle)|sulu/sulu|phpunit/phpunit) '
 
-    static-analysis:
-        name: 'Static analysis and coding standard'
+            - run: vendor/bin/phpunit
+
+            # phpstan-doctrine boots the test kernel to read the mapping, which needs the
+            # environment to be resolvable - not a database connection.
+            - run: vendor/bin/phpstan analyse --no-progress -c ${{ matrix.phpstan-config || 'phpstan.neon.dist' }}
+
+    coding-standard:
+        name: 'Coding standard'
         runs-on: ubuntu-latest
 
         steps:
@@ -68,12 +105,6 @@ jobs:
                   tools: composer:v2
 
             - uses: ramsey/composer-install@v3
-
-            # phpstan-doctrine boots the test kernel to read the mapping, which needs the
-            # environment to be resolvable - not a database connection.
-            - run: vendor/bin/phpstan analyse --no-progress
-              env:
-                  DATABASE_URL: 'mysql://root:ChangeMe@127.0.0.1:3306/sulu_translations?serverVersion=8.0'
 
             - run: vendor/bin/php-cs-fixer fix --dry-run --diff
 

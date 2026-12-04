@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityRepository;
 use Eekes\SuluTranslationsBundle\Domain\Model\Translation;
 use Eekes\SuluTranslationsBundle\Domain\Model\TranslationKey;
 use Eekes\SuluTranslationsBundle\Domain\Repository\TranslationKeyRepositoryInterface;
+use Eekes\SuluTranslationsBundle\Infrastructure\Doctrine\SortOrder;
 
 /**
  * @extends EntityRepository<TranslationKey>
@@ -48,7 +49,7 @@ class TranslationKeyRepository extends EntityRepository implements TranslationKe
 
     public function findForPlaceholderSync(bool $onlyUndeclared = true): array
     {
-        $builder = $this->createQueryBuilder('k')->orderBy('k.id', 'ASC');
+        $builder = $this->createQueryBuilder('k')->orderBy('k.id', SortOrder::ascending());
 
         if ($onlyUndeclared) {
             $builder->andWhere('k.placeholders IS NULL');
@@ -83,7 +84,7 @@ class TranslationKeyRepository extends EntityRepository implements TranslationKe
         /** @var list<array{domain: string}> $rows */
         $rows = $this->createQueryBuilder('k')
             ->select('DISTINCT k.domain AS domain')
-            ->orderBy('k.domain', 'ASC')
+            ->orderBy('k.domain', SortOrder::ascending())
             ->getQuery()
             ->getArrayResult();
 
@@ -98,8 +99,8 @@ class TranslationKeyRepository extends EntityRepository implements TranslationKe
         $candidates = $this->createQueryBuilder('k')
             ->andWhere('k.lastUsedAt IS NULL OR k.lastUsedAt < :usedSince')
             ->setParameter('usedSince', $usedSince)
-            ->orderBy('k.domain', 'ASC')
-            ->addOrderBy('k.id', 'ASC')
+            ->orderBy('k.domain', SortOrder::ascending())
+            ->addOrderBy('k.id', SortOrder::ascending())
             ->getQuery()
             ->getResult();
 
@@ -115,7 +116,7 @@ class TranslationKeyRepository extends EntityRepository implements TranslationKe
             ->andWhere('k.orphanedAt IS NOT NULL')
             ->andWhere('k.orphanedAt < :before')
             ->setParameter('before', $orphanedBefore)
-            ->orderBy('k.orphanedAt', 'ASC');
+            ->orderBy('k.orphanedAt', SortOrder::ascending());
 
         if (!$includeProtected) {
             $queryBuilder->andWhere('k.protected = false');

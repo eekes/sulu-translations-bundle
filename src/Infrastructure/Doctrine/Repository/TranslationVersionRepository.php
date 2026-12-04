@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityRepository;
 use Eekes\SuluTranslationsBundle\Domain\Model\Translation;
 use Eekes\SuluTranslationsBundle\Domain\Model\TranslationVersion;
 use Eekes\SuluTranslationsBundle\Domain\Repository\TranslationVersionRepositoryInterface;
+use Eekes\SuluTranslationsBundle\Infrastructure\Doctrine\SortOrder;
 
 /**
  * @extends EntityRepository<TranslationVersion>
@@ -31,8 +32,8 @@ class TranslationVersionRepository extends EntityRepository implements Translati
         $versions = $this->createQueryBuilder('v')
             ->andWhere('v.translation = :translation')
             ->setParameter('translation', $translation)
-            ->orderBy('v.createdAt', 'DESC')
-            ->addOrderBy('v.id', 'DESC')
+            ->orderBy('v.createdAt', SortOrder::descending())
+            ->addOrderBy('v.id', SortOrder::descending())
             ->setMaxResults($limit)
             ->setFirstResult($offset)
             ->getQuery()
@@ -62,8 +63,8 @@ class TranslationVersionRepository extends EntityRepository implements Translati
             ->select('v.id AS id')
             ->andWhere('v.translation = :translation')
             ->setParameter('translation', $translation)
-            ->orderBy('v.createdAt', 'DESC')
-            ->addOrderBy('v.id', 'DESC')
+            ->orderBy('v.createdAt', SortOrder::descending())
+            ->addOrderBy('v.id', SortOrder::descending())
             ->setMaxResults($keep)
             ->getQuery()
             ->getArrayResult();

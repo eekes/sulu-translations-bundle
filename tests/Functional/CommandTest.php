@@ -35,7 +35,7 @@ class CommandTest extends TranslationsTestCase
     {
         self::givenTranslation('homepage.title', 'en', 'Edited by a person');
 
-        $tester = $this->runCommand('eekes:translations:import', ['--path' => [__DIR__ . '/../Application/translations']]);
+        $tester = $this->executeCommand('eekes:translations:import', ['--path' => [__DIR__ . '/../Application/translations']]);
 
         self::assertSame(0, $tester->getStatusCode());
         self::assertStringContainsString('kept (edited in the admin)', $tester->getDisplay());
@@ -44,7 +44,7 @@ class CommandTest extends TranslationsTestCase
 
     public function testImportDryRunWritesNothing(): void
     {
-        $tester = $this->runCommand('eekes:translations:import', [
+        $tester = $this->executeCommand('eekes:translations:import', [
             '--path' => [__DIR__ . '/../Application/translations'],
             '--dry-run' => true,
         ]);
@@ -55,7 +55,7 @@ class CommandTest extends TranslationsTestCase
 
     public function testImportSaysWhichDomainsItLeftAlone(): void
     {
-        $tester = $this->runCommand('eekes:translations:import', ['--path' => [__DIR__ . '/../Application/translations']]);
+        $tester = $this->executeCommand('eekes:translations:import', ['--path' => [__DIR__ . '/../Application/translations']]);
 
         // Skipping silently is how this became a support question in the first place: a file
         // somebody can point at did not arrive and nothing on screen said why.
@@ -70,7 +70,7 @@ class CommandTest extends TranslationsTestCase
         self::givenTranslation('scanned.from.cli', 'en', 'Already here');
         $directory = $this->givenSources("{{ 'scanned.from.cli'|trans }}\n");
 
-        $tester = $this->runCommand('eekes:translations:scan', ['--path' => [$directory]]);
+        $tester = $this->executeCommand('eekes:translations:scan', ['--path' => [$directory]]);
 
         $display = $tester->getDisplay();
 
@@ -84,7 +84,7 @@ class CommandTest extends TranslationsTestCase
     {
         $directory = $this->givenSources("{{ 'located.key'|trans }}\n");
 
-        $tester = $this->runCommand('eekes:translations:scan', [
+        $tester = $this->executeCommand('eekes:translations:scan', [
             '--path' => [$directory],
             '--show-locations' => true,
         ]);
@@ -99,7 +99,7 @@ class CommandTest extends TranslationsTestCase
     {
         $directory = $this->givenSources("{{ 'previewed.from.cli'|trans }}\n");
 
-        $tester = $this->runCommand('eekes:translations:scan', [
+        $tester = $this->executeCommand('eekes:translations:scan', [
             '--path' => [$directory],
             '--show-locations' => true,
             '--dry-run' => true,
@@ -134,7 +134,7 @@ class CommandTest extends TranslationsTestCase
         $key->setPlaceholders(null);
         self::getEntityManager()->flush();
 
-        $tester = $this->runCommand('eekes:translations:sync-placeholders');
+        $tester = $this->executeCommand('eekes:translations:sync-placeholders');
 
         self::assertSame(0, $tester->getStatusCode());
         self::getEntityManager()->clear();
@@ -152,7 +152,7 @@ class CommandTest extends TranslationsTestCase
         $french->setValue('Bonjour');
         self::getEntityManager()->flush();
 
-        $tester = $this->runCommand('eekes:translations:sync-placeholders', ['--all' => true]);
+        $tester = $this->executeCommand('eekes:translations:sync-placeholders', ['--all' => true]);
 
         $display = $tester->getDisplay();
 
@@ -167,7 +167,7 @@ class CommandTest extends TranslationsTestCase
 
         $path = \sys_get_temp_dir() . '/sulu-translations-export-' . \bin2hex(\random_bytes(4));
 
-        $tester = $this->runCommand('eekes:translations:export', ['--path' => $path, '--locale' => ['en']]);
+        $tester = $this->executeCommand('eekes:translations:export', ['--path' => $path, '--locale' => ['en']]);
 
         self::assertSame(0, $tester->getStatusCode());
         self::assertFileExists($path . '/messages.en.yaml');
@@ -182,7 +182,7 @@ class CommandTest extends TranslationsTestCase
         self::givenTranslation('half.translated', 'en', 'Only English');
 
         $path = \sys_get_temp_dir() . '/sulu-translations-export-' . \bin2hex(\random_bytes(4));
-        $this->runCommand('eekes:translations:export', ['--path' => $path]);
+        $this->executeCommand('eekes:translations:export', ['--path' => $path]);
 
         // An empty entry in a YAML file shadows nothing but renders as an empty string on the
         // page, which is worse than the key showing through.
@@ -196,7 +196,7 @@ class CommandTest extends TranslationsTestCase
     {
         self::givenTranslation('status.cmd', 'en', 'English only');
 
-        $tester = $this->runCommand('eekes:translations:status');
+        $tester = $this->executeCommand('eekes:translations:status');
 
         self::assertSame(0, $tester->getStatusCode());
         $display = $tester->getDisplay();
@@ -210,7 +210,7 @@ class CommandTest extends TranslationsTestCase
     {
         self::givenTranslation('status.gate', 'en', 'English only');
 
-        $tester = $this->runCommand('eekes:translations:status', ['--fail-on-missing' => true]);
+        $tester = $this->executeCommand('eekes:translations:status', ['--fail-on-missing' => true]);
 
         // A release gate: three locales have nothing for this key.
         self::assertSame(1, $tester->getStatusCode());
@@ -226,7 +226,7 @@ class CommandTest extends TranslationsTestCase
         );
         self::getEntityManager()->clear();
 
-        $tester = $this->runCommand('eekes:translations:sync-locales');
+        $tester = $this->executeCommand('eekes:translations:sync-locales');
 
         self::assertSame(0, $tester->getStatusCode());
         self::assertStringContainsString('Created 1 rows', $tester->getDisplay());
@@ -239,12 +239,12 @@ class CommandTest extends TranslationsTestCase
         $key->setOrphanedAt(new \DateTimeImmutable('-200 days'));
         self::getKeyRepository()->save($key);
 
-        $tester = $this->runCommand('eekes:translations:prune');
+        $tester = $this->executeCommand('eekes:translations:prune');
 
         self::assertStringContainsString('would be deleted', $tester->getDisplay());
         self::assertNotNull(self::findKey('orphan.cmd'));
 
-        $tester = $this->runCommand('eekes:translations:prune', ['--force' => true]);
+        $tester = $this->executeCommand('eekes:translations:prune', ['--force' => true]);
 
         self::assertStringContainsString('Deleted 1 keys', $tester->getDisplay());
         self::assertNull(self::findKey('orphan.cmd'));
@@ -258,7 +258,7 @@ class CommandTest extends TranslationsTestCase
         $key->setProtected(true);
         self::getKeyRepository()->save($key);
 
-        $this->runCommand('eekes:translations:prune', ['--force' => true]);
+        $this->executeCommand('eekes:translations:prune', ['--force' => true]);
 
         self::assertNotNull(self::findKey('orphan.protected'));
     }
@@ -272,7 +272,7 @@ class CommandTest extends TranslationsTestCase
 
         $directory = \sys_get_temp_dir() . '/sulu-translations-prune-' . \bin2hex(\random_bytes(4));
 
-        $tester = $this->runCommand('eekes:translations:prune', [
+        $tester = $this->executeCommand('eekes:translations:prune', [
             '--force' => true,
             '--migration' => true,
             '--migrations-dir' => $directory,
@@ -304,7 +304,7 @@ class CommandTest extends TranslationsTestCase
 
         $directory = \sys_get_temp_dir() . '/sulu-translations-prune-' . \bin2hex(\random_bytes(4));
 
-        $tester = $this->runCommand('eekes:translations:prune', [
+        $tester = $this->executeCommand('eekes:translations:prune', [
             '--migration' => true,
             '--migrations-dir' => $directory,
         ]);
@@ -316,7 +316,7 @@ class CommandTest extends TranslationsTestCase
 
     public function testTranslateSaysSoWhenNoTranslatorIsConfigured(): void
     {
-        $tester = $this->runCommand('eekes:translations:translate', ['--to' => 'nl']);
+        $tester = $this->executeCommand('eekes:translations:translate', ['--to' => 'nl']);
 
         self::assertSame(1, $tester->getStatusCode());
         self::assertStringContainsString('No machine translator is configured', $tester->getDisplay());
@@ -326,7 +326,7 @@ class CommandTest extends TranslationsTestCase
     {
         self::givenTranslation('release.key', 'en', 'Filled in locally');
 
-        $tester = $this->runCommand('eekes:translations:generate-migration', [
+        $tester = $this->executeCommand('eekes:translations:generate-migration', [
             '--from' => 'database',
             '--dry-run' => true,
         ]);
@@ -338,7 +338,7 @@ class CommandTest extends TranslationsTestCase
 
     public function testGenerateMigrationFromTheDatabaseSaysWhenThereIsNothingLeftToCarry(): void
     {
-        $tester = $this->runCommand('eekes:translations:generate-migration', [
+        $tester = $this->executeCommand('eekes:translations:generate-migration', [
             '--from' => 'database',
             '--dry-run' => true,
         ]);
@@ -352,7 +352,7 @@ class CommandTest extends TranslationsTestCase
         self::givenTranslation('release.key', 'en', 'Filled in locally');
         $directory = $this->givenMigrationsDirectory();
 
-        $tester = $this->runCommand('eekes:translations:generate-migration', [
+        $tester = $this->executeCommand('eekes:translations:generate-migration', [
             '--from' => 'database',
             '--migrations-dir' => $directory,
         ], ['no']);
@@ -371,7 +371,7 @@ class CommandTest extends TranslationsTestCase
         self::givenTranslation('release.key', 'en', 'Filled in locally');
         $directory = $this->givenMigrationsDirectory();
 
-        $tester = $this->runCommand('eekes:translations:generate-migration', [
+        $tester = $this->executeCommand('eekes:translations:generate-migration', [
             '--from' => 'database',
             '--migrations-dir' => $directory,
         ], ['yes']);
@@ -387,7 +387,7 @@ class CommandTest extends TranslationsTestCase
 
         // --no-interaction, which is what a CI job and a deploy run with. A prompt that blocks
         // there would be a worse bug than the one the prompt is for.
-        $tester = $this->runCommand('eekes:translations:generate-migration', [
+        $tester = $this->executeCommand('eekes:translations:generate-migration', [
             '--from' => 'database',
             '--migrations-dir' => $directory,
         ]);
@@ -398,7 +398,7 @@ class CommandTest extends TranslationsTestCase
 
     public function testGenerateMigrationRejectsAnUnknownSource(): void
     {
-        $tester = $this->runCommand('eekes:translations:generate-migration', ['--from' => 'crowdin']);
+        $tester = $this->executeCommand('eekes:translations:generate-migration', ['--from' => 'crowdin']);
 
         self::assertSame(2, $tester->getStatusCode());
         self::assertStringContainsString('--from=files or --from=database', $tester->getDisplay());
@@ -416,7 +416,7 @@ class CommandTest extends TranslationsTestCase
      * @param array<string, mixed> $input
      * @param list<string> $answers what a prompt gets, in order
      */
-    private function runCommand(string $name, array $input = [], array $answers = []): CommandTester
+    private function executeCommand(string $name, array $input = [], array $answers = []): CommandTester
     {
         $application = self::createConsoleApplication();
         $application->setAutoExit(false);

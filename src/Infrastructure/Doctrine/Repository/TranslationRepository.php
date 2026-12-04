@@ -10,6 +10,7 @@ use Doctrine\ORM\EntityRepository;
 use Eekes\SuluTranslationsBundle\Domain\Model\Translation;
 use Eekes\SuluTranslationsBundle\Domain\Model\TranslationKey;
 use Eekes\SuluTranslationsBundle\Domain\Repository\TranslationRepositoryInterface;
+use Eekes\SuluTranslationsBundle\Infrastructure\Doctrine\SortOrder;
 
 /**
  * @extends EntityRepository<Translation>
@@ -225,8 +226,8 @@ class TranslationRepository extends EntityRepository implements TranslationRepos
             ->andWhere('t.value LIKE :search')
             ->setParameter('locale', $locale)
             ->setParameter('search', '%' . \addcslashes($search, '%_') . '%')
-            ->orderBy('k.domain', 'ASC')
-            ->addOrderBy('k.id', 'ASC');
+            ->orderBy('k.domain', SortOrder::ascending())
+            ->addOrderBy('k.id', SortOrder::ascending());
 
         if (null !== $domain) {
             $queryBuilder->andWhere('k.domain = :domain')->setParameter('domain', $domain);
@@ -243,7 +244,7 @@ class TranslationRepository extends EntityRepository implements TranslationRepos
         /** @var list<array{locale: string}> $rows */
         $rows = $this->createQueryBuilder('t')
             ->select('DISTINCT t.locale AS locale')
-            ->orderBy('t.locale', 'ASC')
+            ->orderBy('t.locale', SortOrder::ascending())
             ->getQuery()
             ->getArrayResult();
 
