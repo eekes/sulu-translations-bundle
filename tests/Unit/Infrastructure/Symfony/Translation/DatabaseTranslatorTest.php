@@ -10,7 +10,10 @@ use Eekes\SuluTranslationsBundle\Application\Catalogue\MessageCatalogueEnricher;
 use Eekes\SuluTranslationsBundle\Application\Recorder\MissingMessageRecorder;
 use Eekes\SuluTranslationsBundle\Domain\Repository\CatalogueStateRepositoryInterface;
 use Eekes\SuluTranslationsBundle\Domain\Repository\TranslationRepositoryInterface;
+use Eekes\SuluTranslationsBundle\Infrastructure\Symfony\CacheWarmer\CacheWarmupBoundary;
+use Eekes\SuluTranslationsBundle\Infrastructure\Symfony\CacheWarmer\CacheWarmupState;
 use Eekes\SuluTranslationsBundle\Infrastructure\Symfony\Translation\DatabaseTranslator;
+use PHPUnit\Framework\MockObject\Rule\InvocationOrder;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpKernel\CacheWarmer\WarmableInterface;
 use Symfony\Component\Translation\Loader\ArrayLoader;
@@ -123,6 +126,59 @@ class DatabaseTranslatorTest extends TestCase
         self::assertSame(['warmed'], $translator->warmUp('/tmp'));
     }
 
+    public function testAnotherWarmersTransServesTheFileWithoutTheDatabase(): void
+    {
+        $recorder = $this->createMock(MissingMessageRecorder::class);
+        $recorder->method('isEnabled')->willReturn(true);
+        $recorder->expects(self::never())->method('recordMissing');
+        $recorder->expects(self::never())->method('recordUsed');
+
+        $warmup = new CacheWarmupState();
+        $translator = $this->translator(
+            ['nl' => ['messages' => ['greeting' => 'uit het bestand']]],
+            ['nl' => ['messages' => ['greeting' => 'uit de database']]],
+            recorder: $recorder,
+            warmup: $warmup,
+            databaseReads: self::never(),
+        );
+
+        // Sulu's form metadata warmer translates labels while the cache warms. The result is
+        // baked into a cache file, and reading the database then would load Doctrine metadata
+        // before Doctrine's own warmer has run.
+        (new CacheWarmupBoundary($warmup, true))->warmUp('/tmp');
+
+        self::assertSame('uit het bestand', $translator->trans('greeting', [], 'messages', 'nl'));
+        self::assertSame('uit het bestand', $translator->getCatalogue('nl')->get('greeting'));
+        $translator->getCatalogues();
+    }
+
+    public function testTheDatabaseIsBackOnceTheWarmupIsOver(): void
+    {
+        $warmup = new CacheWarmupState();
+        $translator = $this->translator(
+            ['nl' => ['messages' => ['greeting' => 'uit het bestand']]],
+            ['nl' => ['messages' => ['greeting' => 'uit de database']]],
+            warmup: $warmup,
+        );
+
+        (new CacheWarmupBoundary($warmup, true))->warmUp('/tmp');
+        self::assertSame('uit het bestand', $translator->trans('greeting', [], 'messages', 'nl'));
+        (new CacheWarmupBoundary($warmup, false))->warmUp('/tmp');
+
+        // The same catalogue object, now enriched: skipping it during the warmup left no mark.
+        self::assertSame('uit de database', $translator->trans('greeting', [], 'messages', 'nl'));
+    }
+
+    public function testAWarmupThatNeverClosesEndsWithTheNextReset(): void
+    {
+        $warmup = new CacheWarmupState();
+        (new CacheWarmupBoundary($warmup, true))->warmUp('/tmp');
+
+        $warmup->reset();
+
+        self::assertFalse($warmup->isWarming());
+    }
+
     /**
      * @param array<string, array<string, array<string, string>>> $fileMessages
      * @param array<string, array<string, array<string, string>>> $databaseMessages
@@ -133,6 +189,8 @@ class DatabaseTranslatorTest extends TestCase
         array $databaseMessages,
         array $fallbacks = [],
         ?MissingMessageRecorder $recorder = null,
+        ?CacheWarmupState $warmup = null,
+        ?InvocationOrder $databaseReads = null,
     ): DatabaseTranslator {
         $inner = new Translator('en');
         $inner->addLoader('array', new ArrayLoader());
@@ -145,12 +203,12 @@ class DatabaseTranslatorTest extends TestCase
         }
 
         $repository = $this->createMock(TranslationRepositoryInterface::class);
-        $repository->method('loadCatalogue')->willReturnCallback(
+        $repository->expects($databaseReads ?? self::any())->method('loadCatalogue')->willReturnCallback(
             static fn (string $locale): array => $databaseMessages[$locale] ?? [],
         );
 
         $state = $this->createMock(CatalogueStateRepositoryInterface::class);
-        $state->method('getFingerprint')->willReturn('abc.1');
+        $state->expects($databaseReads ?? self::any())->method('getFingerprint')->willReturn('abc.1');
 
         $versionProvider = new CatalogueVersionProvider($state);
 
@@ -158,6 +216,7 @@ class DatabaseTranslatorTest extends TestCase
             $inner,
             new MessageCatalogueEnricher(new CatalogueProvider($repository, $versionProvider), $versionProvider),
             $recorder,
+            $warmup,
         );
     }
 }

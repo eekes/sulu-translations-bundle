@@ -43,6 +43,8 @@ use Eekes\SuluTranslationsBundle\Infrastructure\HttpClient\DeeplMachineTranslato
 use Eekes\SuluTranslationsBundle\Infrastructure\Sulu\Admin\Metadata\AdminFieldsMetadataVisitor;
 use Eekes\SuluTranslationsBundle\Infrastructure\Sulu\Admin\TranslationsAdmin;
 use Eekes\SuluTranslationsBundle\Infrastructure\Sulu\Security\TranslationSecurityChecker;
+use Eekes\SuluTranslationsBundle\Infrastructure\Symfony\CacheWarmer\CacheWarmupBoundary;
+use Eekes\SuluTranslationsBundle\Infrastructure\Symfony\CacheWarmer\CacheWarmupState;
 use Eekes\SuluTranslationsBundle\Infrastructure\Symfony\Command\DumpCommand;
 use Eekes\SuluTranslationsBundle\Infrastructure\Symfony\Command\ExportCommand;
 use Eekes\SuluTranslationsBundle\Infrastructure\Symfony\Command\GenerateMigrationCommand;
@@ -266,15 +268,21 @@ final class SuluTranslationsBundle extends AbstractBundle
 
         // --- Persistence -----------------------------------------------------------------
 
+        // Lazy, because an EntityRepository loads its class metadata in the constructor. The
+        // translator depends on these, and other cache warmers build the translator: loading
+        // our metadata before Doctrine's own warmer runs makes DoctrineBundle 3 fail the warmup.
         $services->set('eekes_sulu_translations.key_repository', TranslationKeyRepository::class)
+            ->lazy()
             ->args([service('doctrine.orm.entity_manager')]);
         $services->alias(TranslationKeyRepositoryInterface::class, 'eekes_sulu_translations.key_repository')->public();
 
         $services->set('eekes_sulu_translations.translation_repository', TranslationRepository::class)
+            ->lazy()
             ->args([service('doctrine.orm.entity_manager')]);
         $services->alias(TranslationRepositoryInterface::class, 'eekes_sulu_translations.translation_repository')->public();
 
         $services->set('eekes_sulu_translations.version_repository', TranslationVersionRepository::class)
+            ->lazy()
             ->args([service('doctrine.orm.entity_manager')]);
         $services->alias(TranslationVersionRepositoryInterface::class, 'eekes_sulu_translations.version_repository');
 
@@ -340,7 +348,22 @@ final class SuluTranslationsBundle extends AbstractBundle
                 service('.inner'),
                 service('eekes_sulu_translations.catalogue_enricher'),
                 service('eekes_sulu_translations.recorder'),
+                service('eekes_sulu_translations.cache_warmup_state'),
             ]);
+
+        // The translator stays away from the database while the cache warms: other warmers
+        // call trans(), and an enriched call loads Doctrine metadata before Doctrine's own
+        // warmer has run. These two warmers run first and last; see CacheWarmupBoundary.
+        $services->set('eekes_sulu_translations.cache_warmup_state', CacheWarmupState::class)
+            ->tag('kernel.reset', ['method' => 'reset']);
+
+        $services->set('eekes_sulu_translations.cache_warmup_open', CacheWarmupBoundary::class)
+            ->args([service('eekes_sulu_translations.cache_warmup_state'), true])
+            ->tag('kernel.cache_warmer', ['priority' => \PHP_INT_MAX]);
+
+        $services->set('eekes_sulu_translations.cache_warmup_close', CacheWarmupBoundary::class)
+            ->args([service('eekes_sulu_translations.cache_warmup_state'), false])
+            ->tag('kernel.cache_warmer', ['priority' => \PHP_INT_MIN]);
 
         // --- Application -----------------------------------------------------------------
 

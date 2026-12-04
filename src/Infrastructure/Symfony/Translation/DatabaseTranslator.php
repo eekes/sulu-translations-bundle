@@ -6,6 +6,7 @@ namespace Eekes\SuluTranslationsBundle\Infrastructure\Symfony\Translation;
 
 use Eekes\SuluTranslationsBundle\Application\Catalogue\MessageCatalogueEnricher;
 use Eekes\SuluTranslationsBundle\Application\Recorder\MissingMessageRecorder;
+use Eekes\SuluTranslationsBundle\Infrastructure\Symfony\CacheWarmer\CacheWarmupState;
 use Symfony\Component\HttpKernel\CacheWarmer\WarmableInterface;
 use Symfony\Component\Translation\MessageCatalogueInterface;
 use Symfony\Component\Translation\TranslatorBagInterface;
@@ -36,6 +37,7 @@ class DatabaseTranslator implements TranslatorInterface, TranslatorBagInterface,
         private readonly TranslatorInterface $inner,
         private readonly MessageCatalogueEnricher $enricher,
         private readonly ?MissingMessageRecorder $recorder = null,
+        private readonly ?CacheWarmupState $warmup = null,
     ) {
     }
 
@@ -46,6 +48,11 @@ class DatabaseTranslator implements TranslatorInterface, TranslatorBagInterface,
     {
         if (null === $id || '' === $id) {
             return '';
+        }
+
+        // Neither enriched nor recorded: both would reach the database during a cache warmup.
+        if ($this->isWarming()) {
+            return $this->inner->trans($id, $parameters, $domain, $locale);
         }
 
         $catalogue = $this->getCatalogue($locale);
@@ -60,7 +67,10 @@ class DatabaseTranslator implements TranslatorInterface, TranslatorBagInterface,
     public function getCatalogue(?string $locale = null): MessageCatalogueInterface
     {
         $catalogue = $this->bag()->getCatalogue($locale);
-        $this->enricher->enrich($catalogue);
+
+        if (!$this->isWarming()) {
+            $this->enricher->enrich($catalogue);
+        }
 
         return $catalogue;
     }
@@ -71,6 +81,10 @@ class DatabaseTranslator implements TranslatorInterface, TranslatorBagInterface,
     public function getCatalogues(): array
     {
         $catalogues = \array_values([...$this->bag()->getCatalogues()]);
+
+        if ($this->isWarming()) {
+            return $catalogues;
+        }
 
         foreach ($catalogues as $catalogue) {
             $this->enricher->enrich($catalogue);
@@ -91,7 +105,8 @@ class DatabaseTranslator implements TranslatorInterface, TranslatorBagInterface,
 
     /**
      * Warming must not touch the database: it runs during `cache:clear`, on a machine whose
-     * migrations may not have run and whose database may not be reachable at all.
+     * migrations may not have run and whose database may not be reachable at all. The same goes
+     * for every `trans()` another warmer makes, which `CacheWarmupState` takes care of.
      *
      * @return string[]
      */
@@ -129,6 +144,11 @@ class DatabaseTranslator implements TranslatorInterface, TranslatorBagInterface,
         }
 
         $this->recorder?->recordMissing($id, $domain);
+    }
+
+    private function isWarming(): bool
+    {
+        return null !== $this->warmup && $this->warmup->isWarming();
     }
 
     private function bag(): TranslatorBagInterface
